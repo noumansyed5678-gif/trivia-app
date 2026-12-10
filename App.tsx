@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, ScrollView, ScrollViewInstance, StyleSheet, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -11,7 +11,8 @@ import ScoreBoard, { DotState } from "./src/components/ScoreBoard";
 import QuestionCard from "./src/components/QuestionCard";
 import FeedbackBanner from "./src/components/FeedbackBanner";
 import ResultCard from "./src/components/ResultCard";
-import { buildRound, LEAGUES } from "./src/data/questions";
+import { LEAGUES, RoundQuestion } from "./src/data/questions";
+import { fetchRound } from "./src/data/openTrivia";
 import { colors, fonts } from "./src/theme";
 
 const ROUND_SIZE = 5;
@@ -26,8 +27,9 @@ function buzz(kind: "success" | "error") {
 export default function App() {
   const [fontsLoaded] = useFonts({ Oswald_400Regular, Oswald_600SemiBold, Oswald_700Bold, DotGothic16_400Regular });
 
-  // 5 random questions drawn from every sport in the bank.
-  const [round, setRound] = useState(() => buildRound("mix", ROUND_SIZE));
+  // 5 sports questions from Open Trivia DB (built-in bank if offline).
+  const [round, setRound] = useState<RoundQuestion[]>([]);
+  const [loading, setLoading] = useState(true);
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
   const [results, setResults] = useState<boolean[]>([]); // true = right, one entry per answered question
@@ -59,20 +61,31 @@ export default function App() {
     toTop();
   }
 
-  function playAgain() {
-    setRound(buildRound("mix", ROUND_SIZE));
+  async function loadRound() {
+    setLoading(true);
+    const nextRound = await fetchRound(ROUND_SIZE);
+    setRound(nextRound);
     setIndex(0);
     setPicked(null);
     setResults([]);
     setFinished(false);
+    setLoading(false);
     toTop();
+  }
+
+  useEffect(() => {
+    void loadRound();
+  }, []);
+
+  function playAgain() {
+    void loadRound();
   }
 
   const dots: DotState[] = round.map((_, i) =>
     i < results.length ? (results[i] ? "hit" : "miss") : i === index && !finished ? "now" : "todo",
   );
 
-  if (!fontsLoaded) {
+  if (!fontsLoaded || loading || !question) {
     return (
       <View style={[styles.root, styles.center]}>
         <ActivityIndicator color={colors.led} />
