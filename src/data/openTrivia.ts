@@ -1,9 +1,9 @@
 import { buildRound, RoundQuestion } from "./questions";
 
-// Open Trivia DB: 50 medium, multiple-choice Sports questions (category 21).
+// Open Trivia DB: medium, multiple-choice Sports questions (category 21).
 // encode=url3986 returns every string URL-encoded, so decodeURIComponent gives
 // clean text instead of HTML entities like &quot; and &#039;.
-const API_URL = "https://opentdb.com/api.php?amount=50&category=21&difficulty=medium&type=multiple&encode=url3986";
+const API_URL = "https://opentdb.com/api.php?category=21&difficulty=medium&type=multiple&encode=url3986";
 
 interface ApiQuestion {
   question: string;
@@ -36,26 +36,17 @@ function toRoundQuestion(q: ApiQuestion): RoundQuestion {
   };
 }
 
-// Questions fetched but not yet played. One request fills it with 50, enough
-// for ten rounds of 5, which also keeps us under the API's 1 request / 5 s limit.
-let pool: RoundQuestion[] = [];
-
-async function refill(): Promise<void> {
-  const res = await fetch(API_URL);
-  if (!res.ok) throw new Error(`Open Trivia DB HTTP ${res.status}`);
-  const data: ApiResponse = await res.json();
-  if (data.response_code !== 0 || !data.results?.length) {
-    throw new Error(`Open Trivia DB response_code ${data.response_code}`);
-  }
-  pool = shuffle(data.results.map(toRoundQuestion));
-}
-
-// Next round of questions from Open Trivia DB, falling back to the built-in
-// bank if the network or the API is unavailable.
+// A fresh set of questions from Open Trivia DB for every game, falling back
+// to the built-in bank if the network or the API is unavailable.
 export async function fetchRound(size: number): Promise<RoundQuestion[]> {
   try {
-    if (pool.length < size) await refill();
-    return pool.splice(0, size);
+    const res = await fetch(`${API_URL}&amount=${size}`);
+    if (!res.ok) throw new Error(`Open Trivia DB HTTP ${res.status}`);
+    const data: ApiResponse = await res.json();
+    if (data.response_code !== 0 || !data.results?.length) {
+      throw new Error(`Open Trivia DB response_code ${data.response_code}`);
+    }
+    return data.results.map(toRoundQuestion);
   } catch (err) {
     console.warn("Using built-in questions:", err);
     return buildRound("mix", size);
