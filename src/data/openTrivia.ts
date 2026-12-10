@@ -1,4 +1,4 @@
-import { buildRound, RoundQuestion } from "./questions";
+import { RoundQuestion } from "./questions";
 
 // Open Trivia DB: medium, multiple-choice Sports questions (category 21).
 // encode=url3986 returns every string URL-encoded, so decodeURIComponent gives
@@ -47,19 +47,26 @@ function toRound(results: ApiQuestion[]): RoundQuestion[] {
   return round;
 }
 
-// A fresh set of questions from Open Trivia DB for every game, falling back
-// to the built-in bank if the network or the API is unavailable.
-export async function fetchRound(size: number): Promise<RoundQuestion[]> {
+export type RoundResult =
+  | { status: "ok"; questions: RoundQuestion[] }
+  | { status: "empty" } // the API had no questions to give
+  | { status: "error" }; // network down, server error or bad reply
+
+// Open Trivia DB response codes: 0 success, 1 no results.
+const NO_RESULTS = 1;
+
+// A fresh set of questions from Open Trivia DB for every game.
+export async function fetchRound(size: number): Promise<RoundResult> {
   try {
     const res = await fetch(`${API_URL}&amount=${size}`);
     if (!res.ok) throw new Error(`Open Trivia DB HTTP ${res.status}`);
     const data: ApiResponse = await res.json();
-    if (data.response_code !== 0 || !data.results?.length) {
-      throw new Error(`Open Trivia DB response_code ${data.response_code}`);
-    }
-    return toRound(data.results);
+    if (data.response_code === NO_RESULTS) return { status: "empty" };
+    if (data.response_code !== 0) throw new Error(`Open Trivia DB response_code ${data.response_code}`);
+    if (!data.results?.length) return { status: "empty" };
+    return { status: "ok", questions: toRound(data.results) };
   } catch (err) {
-    console.warn("Using built-in questions:", err);
-    return buildRound("mix", size);
+    console.warn("Could not load questions:", err);
+    return { status: "error" };
   }
 }

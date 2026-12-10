@@ -13,9 +13,12 @@ import FeedbackBanner from "./src/components/FeedbackBanner";
 import ResultCard from "./src/components/ResultCard";
 import { LEAGUES, RoundQuestion } from "./src/data/questions";
 import { fetchRound } from "./src/data/openTrivia";
+import StatusCard from "./src/components/StatusCard";
 import { colors, fonts } from "./src/theme";
 
 const ROUND_SIZE = 5;
+
+type Phase = "loading" | "ready" | "error" | "empty";
 
 function buzz(kind: "success" | "error") {
   if (Platform.OS === "web") return;
@@ -27,9 +30,10 @@ function buzz(kind: "success" | "error") {
 export default function App() {
   const [fontsLoaded] = useFonts({ Oswald_400Regular, Oswald_600SemiBold, Oswald_700Bold, DotGothic16_400Regular });
 
-  // 5 sports questions from Open Trivia DB (built-in bank if offline).
+  // 5 sports questions from Open Trivia DB, fetched fresh for every game.
   const [round, setRound] = useState<RoundQuestion[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [phase, setPhase] = useState<Phase>("loading");
+  const requestId = useRef(0); // ignores replies from a game that was replaced
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
   const [results, setResults] = useState<boolean[]>([]); // true = right, one entry per answered question
@@ -62,15 +66,22 @@ export default function App() {
   }
 
   async function loadRound() {
-    setLoading(true);
-    const nextRound = await fetchRound(ROUND_SIZE);
-    setRound(nextRound);
+    const id = ++requestId.current;
+    setPhase("loading");
+    setRound([]);
     setIndex(0);
     setPicked(null);
     setResults([]);
     setFinished(false);
-    setLoading(false);
     toTop();
+    const result = await fetchRound(ROUND_SIZE);
+    if (id !== requestId.current) return;
+    if (result.status === "ok") {
+      setRound(result.questions);
+      setPhase("ready");
+    } else {
+      setPhase(result.status);
+    }
   }
 
   useEffect(() => {
@@ -81,11 +92,13 @@ export default function App() {
     void loadRound();
   }
 
-  const dots: DotState[] = round.map((_, i) =>
-    i < results.length ? (results[i] ? "hit" : "miss") : i === index && !finished ? "now" : "todo",
+  // Until questions arrive the scoreboard shows an empty game of ROUND_SIZE.
+  const total = round.length || ROUND_SIZE;
+  const dots: DotState[] = Array.from({ length: total }, (_, i) =>
+    i < results.length ? (results[i] ? "hit" : "miss") : i === index && !finished && question ? "now" : "todo",
   );
 
-  if (!fontsLoaded || loading || !question) {
+  if (!fontsLoaded) {
     return (
       <View style={[styles.root, styles.center]}>
         <ActivityIndicator color={colors.led} />
@@ -93,8 +106,7 @@ export default function App() {
     );
   }
 
-  const league = LEAGUES[question.league];
-  const correct = picked !== null && picked === question.answer;
+  const correct = !!question && picked !== null && picked === question.answer;
 
   return (
     <SafeAreaProvider>
@@ -112,16 +124,32 @@ export default function App() {
             </View>
 
             <ScoreBoard
-              question={Math.min(index + 1, round.length)}
-              total={round.length}
+              question={Math.min(index + 1, total)}
+              total={total}
               score={score}
               dots={dots}
-              remaining={round.length - results.length}
+              remaining={total - results.length}
             />
 
             <View style={styles.gap} />
 
-            {finished ? (
+            {phase === "loading" ? (
+              <StatusCard label="Pre-game" title="WARMING UP" message="Fetching 5 sports questions…" busy />
+            ) : phase === "error" ? (
+              <StatusCard
+                label="Delay of game"
+                title="NO SIGNAL"
+                message="We couldn't reach the question server. Check your connection and try again."
+                action={{ text: "Try again", onPress: playAgain }}
+              />
+            ) : phase === "empty" || !question ? (
+              <StatusCard
+                label="Empty bench"
+                title="NO QUESTIONS"
+                message="The question server didn't send any questions this time."
+                action={{ text: "Try again", onPress: playAgain }}
+              />
+            ) : finished ? (
               <ResultCard score={score} total={round.length} onPlayAgain={playAgain} />
             ) : (
               <>
@@ -129,7 +157,7 @@ export default function App() {
                 {picked !== null && (
                   <FeedbackBanner
                     correct={correct}
-                    word={correct ? league.cheer : league.miss}
+                    word={correct ? LEAGUES[question.league].cheer : LEAGUES[question.league].miss}
                     answer={question.options[question.answer]}
                     isLast={index + 1 >= round.length}
                     onNext={next}
