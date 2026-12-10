@@ -33,7 +33,8 @@ export default function App() {
   // 5 sports questions from Open Trivia DB, fetched fresh for every game.
   const [round, setRound] = useState<RoundQuestion[]>([]);
   const [phase, setPhase] = useState<Phase>("loading");
-  const requestId = useRef(0); // ignores replies from a game that was replaced
+  const [retrying, setRetrying] = useState(false); // server said "too many requests"; waiting to retry
+  const request = useRef<AbortController | null>(null); // the in-flight fetch, cancelled if replaced
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
   const [results, setResults] = useState<boolean[]>([]); // true = right, one entry per answered question
@@ -66,16 +67,25 @@ export default function App() {
   }
 
   async function loadRound() {
-    const id = ++requestId.current;
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
     setPhase("loading");
+    setRetrying(false);
     setRound([]);
     setIndex(0);
     setPicked(null);
     setResults([]);
     setFinished(false);
     toTop();
-    const result = await fetchRound(ROUND_SIZE);
-    if (id !== requestId.current) return;
+    let result;
+    try {
+      result = await fetchRound(ROUND_SIZE, { signal: controller.signal, onRetry: () => setRetrying(true) });
+    } catch {
+      return; // cancelled because a newer request replaced this one
+    }
+    if (controller.signal.aborted) return;
+    setRetrying(false);
     if (result.status === "ok") {
       setRound(result.questions);
       setPhase("ready");
@@ -86,6 +96,7 @@ export default function App() {
 
   useEffect(() => {
     void loadRound();
+    return () => request.current?.abort();
   }, []);
 
   function playAgain() {
@@ -134,7 +145,14 @@ export default function App() {
             <View style={styles.gap} />
 
             {phase === "loading" ? (
-              <StatusCard label="Pre-game" title="WARMING UP" message="Fetching 5 sports questions…" busy />
+              <StatusCard
+                label="Pre-game"
+                title={retrying ? "TIMEOUT" : "WARMING UP"}
+                message={
+                  retrying ? "The question server is busy. Trying again in a few seconds…" : "Fetching 5 sports questions…"
+                }
+                busy
+              />
             ) : phase === "error" ? (
               <StatusCard
                 label="Delay of game"

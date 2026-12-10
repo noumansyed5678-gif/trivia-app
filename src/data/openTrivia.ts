@@ -52,20 +52,55 @@ export type RoundResult =
   | { status: "empty" } // the API had no questions to give
   | { status: "error" }; // network down, server error or bad reply
 
-// Open Trivia DB response codes: 0 success, 1 no results.
+// Open Trivia DB response codes: 0 success, 1 no results, 5 rate limited.
 const NO_RESULTS = 1;
+const RATE_LIMITED = 5;
 
-// A fresh set of questions from Open Trivia DB for every game.
-export async function fetchRound(size: number): Promise<RoundResult> {
+// The API allows one request per IP every 5 seconds.
+const RETRY_DELAY_MS = 5000;
+const MAX_RETRIES = 3;
+
+const TOO_MANY_REQUESTS = Symbol("too many requests");
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    });
+  });
+}
+
+async function requestOnce(size: number, signal?: AbortSignal): Promise<RoundResult | typeof TOO_MANY_REQUESTS> {
+  const res = await fetch(`${API_URL}&amount=${size}`, { signal });
+  if (res.status === 429) return TOO_MANY_REQUESTS;
+  if (!res.ok) throw new Error(`Open Trivia DB HTTP ${res.status}`);
+  const data: ApiResponse = await res.json();
+  if (data.response_code === RATE_LIMITED) return TOO_MANY_REQUESTS;
+  if (data.response_code === NO_RESULTS) return { status: "empty" };
+  if (data.response_code !== 0) throw new Error(`Open Trivia DB response_code ${data.response_code}`);
+  if (!data.results?.length) return { status: "empty" };
+  return { status: "ok", questions: toRound(data.results) };
+}
+
+// A fresh set of questions from Open Trivia DB for every game. When the
+// server says "too many requests" it waits a few seconds and tries again by
+// itself (calling onRetry so the screen can say so). Abort the signal to stop.
+export async function fetchRound(
+  size: number,
+  opts: { signal?: AbortSignal; onRetry?: (attempt: number) => void } = {},
+): Promise<RoundResult> {
   try {
-    const res = await fetch(`${API_URL}&amount=${size}`);
-    if (!res.ok) throw new Error(`Open Trivia DB HTTP ${res.status}`);
-    const data: ApiResponse = await res.json();
-    if (data.response_code === NO_RESULTS) return { status: "empty" };
-    if (data.response_code !== 0) throw new Error(`Open Trivia DB response_code ${data.response_code}`);
-    if (!data.results?.length) return { status: "empty" };
-    return { status: "ok", questions: toRound(data.results) };
+    for (let attempt = 0; ; attempt++) {
+      const result = await requestOnce(size, opts.signal);
+      if (result !== TOO_MANY_REQUESTS) return result;
+      if (attempt >= MAX_RETRIES) throw new Error("Open Trivia DB still rate limited after retries");
+      opts.onRetry?.(attempt + 1);
+      await sleep(RETRY_DELAY_MS, opts.signal);
+    }
   } catch (err) {
+    if (opts.signal?.aborted) throw err;
     console.warn("Could not load questions:", err);
     return { status: "error" };
   }
