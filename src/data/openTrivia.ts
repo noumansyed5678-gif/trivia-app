@@ -25,15 +25,26 @@ function shuffle<T>(items: T[]): T[] {
   return a;
 }
 
-function toRoundQuestion(q: ApiQuestion): RoundQuestion {
+// Shuffles the answers so the right one lands in a random slot that is never
+// the slot it was in on the previous question (prevAnswer).
+function toRoundQuestion(q: ApiQuestion, prevAnswer: number): RoundQuestion {
   const correct = decodeURIComponent(q.correct_answer);
-  const options = shuffle([correct, ...q.incorrect_answers.map(decodeURIComponent)]);
+  const options = shuffle(q.incorrect_answers.map(decodeURIComponent));
+  const slots = [...Array(options.length + 1).keys()].filter((i) => i !== prevAnswer);
+  const answer = slots[Math.floor(Math.random() * slots.length)];
+  options.splice(answer, 0, correct);
   return {
     prompt: decodeURIComponent(q.question),
     options,
-    answer: options.indexOf(correct),
+    answer,
     league: "wildcard",
   };
+}
+
+function toRound(results: ApiQuestion[]): RoundQuestion[] {
+  const round: RoundQuestion[] = [];
+  for (const q of results) round.push(toRoundQuestion(q, round.at(-1)?.answer ?? -1));
+  return round;
 }
 
 // A fresh set of questions from Open Trivia DB for every game, falling back
@@ -46,7 +57,7 @@ export async function fetchRound(size: number): Promise<RoundQuestion[]> {
     if (data.response_code !== 0 || !data.results?.length) {
       throw new Error(`Open Trivia DB response_code ${data.response_code}`);
     }
-    return data.results.map(toRoundQuestion);
+    return toRound(data.results);
   } catch (err) {
     console.warn("Using built-in questions:", err);
     return buildRound("mix", size);
