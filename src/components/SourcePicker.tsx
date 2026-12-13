@@ -17,7 +17,7 @@ const TABS: { id: Source; label: string }[] = [
 ];
 
 // Chooses where questions come from. In AI mode the player can type a topic
-// (e.g. "NBA in the 90s") and Claude writes a round about it.
+// (e.g. "NBA in the 90s") and the AI writes a round about it.
 export default function SourcePicker({ source, topic, onChangeSource, onSubmitTopic }: Props) {
   const [draft, setDraft] = useState(topic);
   useEffect(() => setDraft(topic), [topic]);

@@ -11,7 +11,7 @@ interface AiReply {
   error?: string;
 }
 
-// Asks Claude (through our server) for a fresh round about `topic`.
+// Asks the AI (through our server) for a fresh round about `topic`.
 export async function fetchAiRound(size: number, topic: string, opts: { signal?: AbortSignal } = {}): Promise<RoundResult> {
   try {
     const res = await fetch(AI_API_URL, {

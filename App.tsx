@@ -33,7 +33,7 @@ export default function App() {
   const [fontsLoaded] = useFonts({ Oswald_400Regular, Oswald_600SemiBold, Oswald_700Bold, DotGothic16_400Regular });
 
   // 5 questions fetched fresh for every game: from Open Trivia DB (sports),
-  // or written by Claude about the topic the player typed.
+  // or written by the AI about the topic the player typed.
   const [source, setSource] = useState<Source>("classic");
   const [topic, setTopic] = useState("");
   const [round, setRound] = useState<RoundQuestion[]>([]);

@@ -11,12 +11,12 @@ A five-question sports trivia game for phones, built with Expo (React Native). I
 
 ## AI questions
 
-Tap **✨ AI Questions**, type any topic (for example "NBA in the 90s" or "Formula 1"), and press **Go**. Claude writes a fresh 5-question round about it. Leave the topic empty for general sports questions.
+Tap **✨ AI Questions**, type any topic (for example "NBA in the 90s" or "Formula 1"), and press **Go**. An AI model (Claude Haiku 5.5 through OpenRouter) writes a fresh 5-question round about it. Leave the topic empty for general sports questions.
 
-The questions come from `api/ai-questions.ts`, a server function that keeps your Claude API key off the phone.
+The questions come from `api/ai-questions.ts`, a server function that keeps your OpenRouter API key off the phone.
 
-- **On Vercel:** in the project's settings, add the environment variable `ANTHROPIC_API_KEY`, then redeploy. The web app calls `/api/ai-questions` on the same site.
-- **Locally:** set `ANTHROPIC_API_KEY` in your terminal, run `npm run ai-server` (port 8787), and in a second terminal run `npx expo start --web`.
+- **On Vercel:** in the project's settings, add the environment variable `OPENROUTER_API_KEY`, then redeploy. To use a different model, also set `OPENROUTER_MODEL` (for example `anthropic/claude-sonnet-5.5` for harder questions). The web app calls `/api/ai-questions` on the same site.
+- **Locally:** put `OPENROUTER_API_KEY=...` in a `.env` file in this folder (it is git-ignored), run `npm run ai-server` (port 8787), and in a second terminal run `npx expo start --web`.
 - **On a phone:** set `EXPO_PUBLIC_AI_API_URL` to your deployed URL, such as `https://your-app.vercel.app/api/ai-questions`.
 
 ## Run it on your phone (Expo Go)

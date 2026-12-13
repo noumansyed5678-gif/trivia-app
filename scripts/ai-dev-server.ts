@@ -1,3 +1,4 @@
+/// <reference types="node" />
 // Runs api/ai-questions.ts locally (Vercel runs it in production).
 // Start with `npm run ai-server`; the web app in dev mode calls
 // http://localhost:8787/api/ai-questions.
