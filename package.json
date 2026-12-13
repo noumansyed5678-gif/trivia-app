@@ -27,7 +27,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "ai-server": "node scripts/ai-dev-server.ts"
+    "ai-server": "node --env-file-if-exists=.env scripts/ai-dev-server.ts"
   },
   "private": true
 }
