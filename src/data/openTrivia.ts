@@ -25,32 +25,43 @@ function shuffle<T>(items: T[]): T[] {
   return a;
 }
 
+export interface PlainQuestion {
+  prompt: string;
+  correct: string;
+  wrong: string[];
+}
+
 // Shuffles the answers so the right one lands in a random slot that is never
 // the slot it was in on the previous question (prevAnswer).
-function toRoundQuestion(q: ApiQuestion, prevAnswer: number): RoundQuestion {
-  const correct = decodeURIComponent(q.correct_answer);
-  const options = shuffle(q.incorrect_answers.map(decodeURIComponent));
+function toRoundQuestion(q: PlainQuestion, prevAnswer: number): RoundQuestion {
+  const options = shuffle(q.wrong);
   const slots = [...Array(options.length + 1).keys()].filter((i) => i !== prevAnswer);
   const answer = slots[Math.floor(Math.random() * slots.length)];
-  options.splice(answer, 0, correct);
-  return {
-    prompt: decodeURIComponent(q.question),
-    options,
-    answer,
-    league: "wildcard",
-  };
+  options.splice(answer, 0, q.correct);
+  return { prompt: q.prompt, options, answer, league: "wildcard" };
+}
+
+// Turns plain questions into a playable round (shared with the AI source).
+export function arrangeRound(questions: PlainQuestion[]): RoundQuestion[] {
+  const round: RoundQuestion[] = [];
+  for (const q of questions) round.push(toRoundQuestion(q, round.at(-1)?.answer ?? -1));
+  return round;
 }
 
 function toRound(results: ApiQuestion[]): RoundQuestion[] {
-  const round: RoundQuestion[] = [];
-  for (const q of results) round.push(toRoundQuestion(q, round.at(-1)?.answer ?? -1));
-  return round;
+  return arrangeRound(
+    results.map((q) => ({
+      prompt: decodeURIComponent(q.question),
+      correct: decodeURIComponent(q.correct_answer),
+      wrong: q.incorrect_answers.map(decodeURIComponent),
+    })),
+  );
 }
 
 export type RoundResult =
   | { status: "ok"; questions: RoundQuestion[] }
   | { status: "empty" } // the API had no questions to give
-  | { status: "error" }; // network down, server error or bad reply
+  | { status: "error"; message?: string }; // network down, server error or bad reply
 
 // Open Trivia DB response codes: 0 success, 1 no results, 5 rate limited.
 const NO_RESULTS = 1;

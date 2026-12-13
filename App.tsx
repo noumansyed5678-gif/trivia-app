@@ -13,7 +13,9 @@ import FeedbackBanner from "./src/components/FeedbackBanner";
 import ResultCard from "./src/components/ResultCard";
 import { LEAGUES, RoundQuestion } from "./src/data/questions";
 import { fetchRound } from "./src/data/openTrivia";
+import { fetchAiRound } from "./src/data/aiTrivia";
 import StatusCard from "./src/components/StatusCard";
+import SourcePicker, { Source } from "./src/components/SourcePicker";
 import { colors, fonts } from "./src/theme";
 
 const ROUND_SIZE = 5;
@@ -30,9 +32,13 @@ function buzz(kind: "success" | "error") {
 export default function App() {
   const [fontsLoaded] = useFonts({ Oswald_400Regular, Oswald_600SemiBold, Oswald_700Bold, DotGothic16_400Regular });
 
-  // 5 sports questions from Open Trivia DB, fetched fresh for every game.
+  // 5 questions fetched fresh for every game: from Open Trivia DB (sports),
+  // or written by Claude about the topic the player typed.
+  const [source, setSource] = useState<Source>("classic");
+  const [topic, setTopic] = useState("");
   const [round, setRound] = useState<RoundQuestion[]>([]);
   const [phase, setPhase] = useState<Phase>("loading");
+  const [errorMessage, setErrorMessage] = useState<string | undefined>();
   const [retrying, setRetrying] = useState(false); // server said "too many requests"; waiting to retry
   const request = useRef<AbortController | null>(null); // the in-flight fetch, cancelled if replaced
   const [index, setIndex] = useState(0);
@@ -66,7 +72,7 @@ export default function App() {
     toTop();
   }
 
-  async function loadRound() {
+  async function loadRound(from: Source = source, about: string = topic) {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
@@ -80,7 +86,10 @@ export default function App() {
     toTop();
     let result;
     try {
-      result = await fetchRound(ROUND_SIZE, { signal: controller.signal, onRetry: () => setRetrying(true) });
+      result =
+        from === "ai"
+          ? await fetchAiRound(ROUND_SIZE, about, { signal: controller.signal })
+          : await fetchRound(ROUND_SIZE, { signal: controller.signal, onRetry: () => setRetrying(true) });
     } catch {
       return; // cancelled because a newer request replaced this one
     }
@@ -90,8 +99,19 @@ export default function App() {
       setRound(result.questions);
       setPhase("ready");
     } else {
+      setErrorMessage(result.status === "error" ? result.message : undefined);
       setPhase(result.status);
     }
+  }
+
+  function changeSource(next: Source) {
+    setSource(next);
+    void loadRound(next, topic);
+  }
+
+  function changeTopic(next: string) {
+    setTopic(next);
+    void loadRound("ai", next);
   }
 
   useEffect(() => {
@@ -131,8 +151,10 @@ export default function App() {
                 <Text style={styles.ballText}>O</Text>
               </View>
               <Text style={styles.brand}>Overtime</Text>
-              <Text style={styles.brandSub}>Sports Trivia</Text>
+              <Text style={styles.brandSub}>{source === "ai" ? "AI Trivia" : "Sports Trivia"}</Text>
             </View>
+
+            <SourcePicker source={source} topic={topic} onChangeSource={changeSource} onSubmitTopic={changeTopic} />
 
             <ScoreBoard
               question={Math.min(index + 1, total)}
@@ -149,7 +171,11 @@ export default function App() {
                 label="Pre-game"
                 title={retrying ? "TIMEOUT" : "WARMING UP"}
                 message={
-                  retrying ? "The question server is busy. Trying again in a few seconds…" : "Fetching 5 sports questions…"
+                  retrying
+                    ? "The question server is busy. Trying again in a few seconds…"
+                    : source === "ai"
+                      ? `The AI is writing ${ROUND_SIZE} questions about ${topic || "sports"}…`
+                      : `Fetching ${ROUND_SIZE} sports questions…`
                 }
                 busy
               />
@@ -157,7 +183,7 @@ export default function App() {
               <StatusCard
                 label="Delay of game"
                 title="NO SIGNAL"
-                message="We couldn't reach the question server. Check your connection and try again."
+                message={errorMessage ?? "We couldn't reach the question server. Check your connection and try again."}
                 action={{ text: "Try again", onPress: playAgain }}
               />
             ) : phase === "empty" || !question ? (

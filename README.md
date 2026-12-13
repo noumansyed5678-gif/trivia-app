@@ -9,6 +9,16 @@ A five-question sports trivia game for phones, built with Expo (React Native). I
 - The scoreboard stays on screen the whole time. You get +1 for each right answer and nothing for a wrong one.
 - At full time you see your final score, a rank (Rookie → Hall of Fame) and a **Play again** button that starts over from zero.
 
+## AI questions
+
+Tap **✨ AI Questions**, type any topic (for example "NBA in the 90s" or "Formula 1"), and press **Go**. Claude writes a fresh 5-question round about it. Leave the topic empty for general sports questions.
+
+The questions come from `api/ai-questions.ts`, a server function that keeps your Claude API key off the phone.
+
+- **On Vercel:** in the project's settings, add the environment variable `ANTHROPIC_API_KEY`, then redeploy. The web app calls `/api/ai-questions` on the same site.
+- **Locally:** set `ANTHROPIC_API_KEY` in your terminal, run `npm run ai-server` (port 8787), and in a second terminal run `npx expo start --web`.
+- **On a phone:** set `EXPO_PUBLIC_AI_API_URL` to your deployed URL, such as `https://your-app.vercel.app/api/ai-questions`.
+
 ## Run it on your phone (Expo Go)
 
 1. Install **Expo Go** from the App Store or Google Play.
